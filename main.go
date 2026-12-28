@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
@@ -13,25 +14,38 @@ type Result struct {
 	err        error
 }
 
-func checkURL(url string) Result {
+func checkURL(ctx context.Context, client *http.Client, url string) Result {
 	startTime := time.Now()
+	result := Result{URL: url}
 
-	resp, err := http.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		defer resp.Body.Close()
-		return Result{URL: url, StatusCode: 0, Duration: time.Since(startTime), err: err}
+		result.Duration = time.Since(startTime)
+		result.err = err
+		return result
 	}
 
-	return Result{URL: url, StatusCode: resp.StatusCode, Duration: time.Since(startTime), err: nil}
+	resp, err := client.Do(req)
+	result.Duration = time.Since(startTime)
+	if err != nil {
+		result.err = err
+		return result
+	}
+	defer resp.Body.Close()
+
+	result.StatusCode = resp.StatusCode
+	return result
 }
 
 func main() {
-	url := []string{"https://go.dev", "https://example.com", "https://httpbin.org/status/200", "https://httpbin.org/status/404"}
-
+	urls := []string{"https://go.dev", "https://example.com", "https://httpbin.org/status/200", "https://httpbin.org/status/404"}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client := &http.Client{}
 	startTime := time.Now()
-	for _, u := range url {
-		result := checkURL(u)
-		fmt.Printf("URL: %s\n StatusCode: %v\n Duration: %v\n Error: %v\n", result.URL, result.StatusCode, result.Duration, result.err) 
+	for _, u := range urls {
+		result := checkURL(ctx, client, u)
+		fmt.Printf("URL: %s\n StatusCode: %v\n Duration: %v\n Error: %v\n", result.URL, result.StatusCode, result.Duration, result.err)
 	}
 
 	fmt.Printf("time after processing urls: %v\n", time.Since(startTime).Round(time.Millisecond))
