@@ -2,26 +2,25 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"log"
 	"net/http"
+	"time"
 )
 
 
 func main(){
-	 url := "https://leetcode.com/problemset/"
+	 url := []string{"https://go.dev", "https://example.com", "https://httpbin.org/status/200", "https://httpbin.org/status/404"}
 
-	 resp, err := http.Get(url)
-	 if err != nil{
-		log.Fatal(err)
+	 startTime := time.Now()
+	 for _, u := range(url){
+		resp, err := http.Get(u)
+		if err != nil {
+			log.Printf(err.Error())
+			continue
+		}
+		fmt.Printf("Status: %s\nURL: %s\n", resp.Status, resp.Request.URL)
+		defer resp.Body.Close()
 	 }
 
-	 defer resp.Body.Close()
-
-	 body, err := io.ReadAll(resp.Body)
-	 if err != nil{
-		log.Fatal(err)
-	 }
-
-	fmt.Printf("whole page response: %s\nStatus: %s\nURL: %s\n", string(body), resp.Status, resp.Request.URL)
+	 fmt.Printf("time afetr processing urls: %v\n", startTime)
 }
