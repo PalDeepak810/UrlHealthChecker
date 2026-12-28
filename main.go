@@ -43,9 +43,17 @@ func main() {
 	defer cancel()
 	client := &http.Client{}
 	startTime := time.Now()
+
+	urlResult := make(chan Result, len(urls))
 	for _, u := range urls {
-		result := checkURL(ctx, client, u)
-		fmt.Printf("URL: %s\n StatusCode: %v\n Duration: %v\n Error: %v\n", result.URL, result.StatusCode, result.Duration, result.err)
+		go func() {
+			urlResult <- checkURL(ctx, client, u)
+		}()
+	}
+
+	for range len(urls) {
+		res := <-urlResult
+		fmt.Printf("URL: %s\n StatusCode: %v\n Duration: %v\n Error: %v\n", res.URL, res.StatusCode, res.Duration, res.err)
 	}
 
 	fmt.Printf("time after processing urls: %v\n", time.Since(startTime).Round(time.Millisecond))
