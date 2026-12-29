@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	"urlhealthchecker/internal/api"
 	"urlhealthchecker/internal/checker"
 )
 
@@ -38,6 +40,20 @@ func main() {
 	shutdownCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	//Start the HTTP server in the background
+	srv := &http.Server{
+		Addr:              ":8080",
+		Handler:           api.NewRouter(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		fmt.Println("HTTP server listening on http://localhost:8080")
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintf(os.Stderr, "server error: %v\n", err)
+		}
+	}()
+
 	client := &http.Client{}
 
 	//Run once immediately on startup.
@@ -52,8 +68,16 @@ func main() {
 			runCheck(shutdownCtx, client, urls, workers, timeout)
 
 		case <-shutdownCtx.Done():
-			fmt.Println("\nShutdown signal received, existing cleanly.")
+			fmt.Println("\nShutdown signal received, shutting down server...")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if err := srv.Shutdown(ctx); err != nil {
+				fmt.Fprintf(os.Stderr, "graceful shutdown failed: %v\n", err)
+			}
+			fmt.Println("Exited cleanly.")
 			return
 		}
 	}
+
 }
