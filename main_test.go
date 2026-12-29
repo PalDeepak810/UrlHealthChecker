@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -119,3 +120,24 @@ func BenchmarkCheckAll(b *testing.B) {
 	}
 }
 
+func BenchmarkCheckAll_Workers(b *testing.B) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	urls := make([]string, 20)
+	for i := range urls {
+		urls[i] = server.URL
+	}
+	client := server.Client()
+	ctx := context.Background()
+
+	for _, workers := range []int{1, 3, 5, 10} {
+		b.Run(fmt.Sprintf("workers_%d", workers), func(b *testing.B) {
+			for b.Loop() {
+				checkAll(ctx, client, urls, workers)
+			}
+		})
+	}
+}
